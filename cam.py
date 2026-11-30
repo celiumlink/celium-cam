@@ -23,7 +23,6 @@ sys.path.insert(0, str(HERE))
 import jobs  # noqa: E402
 import transport  # noqa: E402
 
-DEFAULT_MODEL = Path.home() / "home-repo" / "out" / "look" / "models" / "yolo11n.pt"
 SHA = re.compile(r"[0-9a-f]{64}")
 
 
@@ -212,16 +211,27 @@ def main():
     ap.add_argument("--port", help="COM port (default: find the Espressif USB device)")
     ap.add_argument("--wifi", metavar="HOST", help="use the Wi-Fi strategy with this node address")
     ap.add_argument("--http", type=int, default=8771, help="port of the page on 127.0.0.1")
-    ap.add_argument("--model", default=os.environ.get("CELIUM_CAM_MODEL") or str(DEFAULT_MODEL))
+    ap.add_argument("--model", default=os.environ.get("CELIUM_CAM_MODEL"),
+                    help="model file (default: models/yolo11n.pt here, else celium's copy)")
+    ap.add_argument("--get-model", action="store_true", help=f"download {jobs.MODEL_NAME} (5.6 MB, AGPL-3.0) into models/, then stop")
     ap.add_argument("--res", default="VGA")
     ap.add_argument("--q", type=int, default=12)
     ap.add_argument("--fps", type=float, default=5)
     a = ap.parse_args()
 
+    if a.get_model:
+        print(f"downloading {jobs.MODEL_URL} ...", flush=True)
+        print(f"saved {jobs.get_model()}")
+        return
+    model = jobs.find_model(a.model)
+    if not model:
+        sys.exit(f"No detection model {'at ' + a.model if a.model else 'found'}.\n"
+                 f"Run once:  python cam.py --get-model   (downloads {jobs.MODEL_NAME}, 5.6 MB, AGPL-3.0, into models/)\n"
+                 f"or give a file:  python cam.py --model PATH")
     url = f"http://127.0.0.1:{a.http}"
     jobs.init()
-    print(f"loading {Path(a.model).name} ...", flush=True)
-    det = jobs.Detector(a.model)
+    print(f"loading {model} ...", flush=True)
+    det = jobs.Detector(model)
     strategy = transport.WifiTransport(a.wifi) if a.wifi else transport.UsbTransport(a.port)
     NODE = Node(strategy, url)
     WORKER = jobs.Worker(det, NODE.detected)

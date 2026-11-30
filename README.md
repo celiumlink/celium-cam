@@ -4,10 +4,21 @@ A Seeed Studio XIAO ESP32S3 Sense takes pictures and sends them to celium. The P
 YOLO and shows them on a local page. The node runs no model and calls nothing; celium pulls the pictures. No picture
 leaves the PC.
 
+## Install (any PC, celium not needed)
+
+```powershell
+python -m pip install -r requirements.txt
+python cam.py --get-model
+```
+
+The first command installs Ultralytics and pyserial (about 1 GB with torch). The second command downloads
+`yolo11n.pt` once (5.6 MB, AGPL-3.0) into `models/`. After that, nothing is downloaded. Without celium, the event
+bus and the monitor card are off; the camera, the detection and the page work the same.
+
 ## Start
 
 1. Plug in the XIAO (USB-C).
-2. Run `start-cam.cmd` (or `python cam.py` with celium's venv: ultralytics, pyserial).
+2. Run `start-cam.cmd` (or `python cam.py`).
 3. Open http://127.0.0.1:8771.
 
 | Option | Meaning |
@@ -15,7 +26,8 @@ leaves the PC.
 | `--port COM7` | COM port. Default: the first Espressif USB device (VID 303A). |
 | `--wifi HOST` | Wi-Fi strategy (firmware env `wifi`). |
 | `--res VGA --q 12 --fps 5` | Start settings. The page changes them while the node runs. |
-| `--model PATH` | Detection model. Default: `~/home-repo/out/look/models/yolo11n.pt` (already on the PC). |
+| `--model PATH` | Detection model. Default: `models/yolo11n.pt`, else celium's copy in `~/home-repo/out/look/models/`. |
+| `--get-model` | Download `yolo11n.pt` into `models/`, then stop. |
 | `--http 8771` | Port of the page (127.0.0.1 only). |
 | `CELIUM_CAM_OUT` | Output folder. Default: `out/cam` in this repo (git ignores it). |
 | `CELIUM_TOOLS` | Folder with `celium_events.py` (the event bus). Default: `~/home-repo/tools`. Without it, no bus. |

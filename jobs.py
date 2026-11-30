@@ -132,8 +132,34 @@ def forget():
         total -= s
 
 
+HERE = Path(__file__).resolve().parent
+MODEL_NAME = "yolo11n.pt"
+MODEL_URL = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11n.pt"   # 5.6 MB, AGPL-3.0, COCO 80 classes
+MODEL_PLACES = (HERE / "models" / MODEL_NAME,                                             # this repo (git ignores it)
+                Path.home() / "home-repo" / "out" / "look" / "models" / MODEL_NAME)        # celium's PC
+
+
+def find_model(given=None):
+    """The model file: the given path, else models/yolo11n.pt here, else celium's copy. None when there is none."""
+    if given:
+        return Path(given) if Path(given).is_file() else None
+    return next((p for p in MODEL_PLACES if p.is_file()), None)
+
+
+def get_model(url=MODEL_URL, dest=MODEL_PLACES[0]):
+    """Download the model once into models/. Only on an explicit command (cam.py --get-model)."""
+    import urllib.request
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part")
+    with urllib.request.urlopen(url, timeout=60) as r, open(tmp, "wb") as f:
+        while chunk := r.read(1 << 16):
+            f.write(chunk)
+    tmp.replace(dest)
+    return dest
+
+
 class Detector:
-    """YOLO on the PC. The model file is already on this PC (look.py uses it); nothing is downloaded."""
+    """YOLO on the PC, from a local file. Ultralytics runs offline: it downloads nothing by itself."""
 
     def __init__(self, model, conf=0.35, imgsz=640):
         os.environ.setdefault("YOLO_OFFLINE", "1")

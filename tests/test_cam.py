@@ -60,10 +60,66 @@ def test_claim_takes_newest_and_skips_older(tmp_path, monkeypatch):
     assert jobs.latest()["name"] == names[2] and jobs.counts() == {"done": 1, "skipped": 2}
 
 
-MODEL = Path.home() / "home-repo" / "out" / "look" / "models" / "yolo11n.pt"
+MODEL = jobs.find_model()
+REPO = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.skipif(not MODEL.exists(), reason="yolo11n.pt not on this machine")
+def test_find_model_order_and_get_model(tmp_path, monkeypatch):
+    here, celium = tmp_path / "repo" / "models" / "yolo11n.pt", tmp_path / "celium" / "yolo11n.pt"
+    monkeypatch.setattr(jobs, "MODEL_PLACES", (here, celium))
+    assert jobs.find_model() is None and jobs.find_model(tmp_path / "none.pt") is None
+    src = tmp_path / "src.pt"
+    src.write_bytes(b"weights")
+    assert jobs.get_model(src.as_uri(), here) == here and here.read_bytes() == b"weights"   # file:// stands for the web
+    celium.parent.mkdir(parents=True); celium.write_bytes(b"other")
+    assert jobs.find_model() == here and jobs.find_model(str(celium)) == celium
+
+
+def run_cam(tmp_path, *args):
+    """cam.py in a clean home: no ~/home-repo, no celium tools, no celium event folder."""
+    import os, subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("CELIUM")}
+    env.update(USERPROFILE=str(tmp_path), HOME=str(tmp_path), CELIUM_CAM_OUT=str(tmp_path / "out"))
+    return subprocess.Popen([sys.executable, "-I", str(REPO / "cam.py"), *args], env=env, cwd=tmp_path,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+def test_without_celium_and_without_model_it_says_what_to_do(tmp_path):
+    out = run_cam(tmp_path).communicate(timeout=60)[0]
+    assert "No detection model found" in out and "--get-model" in out
+
+
+@pytest.mark.skipif(MODEL is None, reason="no yolo11n.pt on this machine")
+def test_without_celium_the_service_runs(tmp_path):
+    """No celium on the machine: the page serves, /api/cell says 503 (no board on COM99), no bus file appears."""
+    import json, socket, time, urllib.error, urllib.request
+    pytest.importorskip("ultralytics")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]
+    p = run_cam(tmp_path, "--model", str(MODEL), "--port", "COM99", "--http", str(port))
+    try:
+        for _ in range(120):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/api/cell", timeout=2)
+            except urllib.error.HTTPError as e:
+                assert e.code == 503 and json.load(e)["error"] == "not connected"
+                break
+            except OSError:
+                assert p.poll() is None, p.stdout.read()
+                time.sleep(1)
+        else:
+            pytest.fail("the page did not answer")
+        state = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=5))
+        assert state["connected"] is False and state["detect"]["model"] == MODEL.name
+        assert not (tmp_path / "celium").exists()                                      # the bus wrote nothing
+    finally:   # a venv python.exe on Windows is a launcher with a child: stop the whole tree
+        import subprocess
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        p.kill()
+
+
+@pytest.mark.skipif(MODEL is None, reason="no yolo11n.pt on this machine")
 def test_detector_finds_people_in_the_ultralytics_sample():
     pytest.importorskip("ultralytics")
     import ultralytics
